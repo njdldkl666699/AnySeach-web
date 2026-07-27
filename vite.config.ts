@@ -1,6 +1,8 @@
 import { defineConfig, type ProxyOptions } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+import { cloudflare } from "@cloudflare/vite-plugin";
+
 const apiProxy: Record<string, string | ProxyOptions> = {
   '/api': {
     target: 'https://api.anysearch.com',
@@ -11,7 +13,7 @@ const apiProxy: Record<string, string | ProxyOptions> = {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [vue()],
+  plugins: [vue(), cloudflare()],
   server: {
     proxy: apiProxy,
   },
