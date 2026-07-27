@@ -39,6 +39,7 @@ jobs:
         run: npm run build
         env:
           VITE_BASE_PATH: "${{ steps.pages.outputs.base_path }}/"
+          VITE_GITHUB_PAGES: "true"
           VITE_ANYSEARCH_API_URL: https://api.anysearch.com/v1/search
 
       - name: Upload Pages artifact

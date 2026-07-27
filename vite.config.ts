@@ -1,23 +1,10 @@
-import { defineConfig, type ProxyOptions } from 'vite'
+import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { cloudflare } from '@cloudflare/vite-plugin'
 
-import { cloudflare } from "@cloudflare/vite-plugin";
-
-const apiProxy: Record<string, string | ProxyOptions> = {
-  '/api': {
-    target: 'https://api.anysearch.com',
-    changeOrigin: true,
-    rewrite: (path) => path.replace(/^\/api/, ''),
-  },
-}
+const isGitHubPagesBuild = process.env.VITE_GITHUB_PAGES === 'true'
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [vue(), cloudflare()],
-  server: {
-    proxy: apiProxy,
-  },
-  preview: {
-    proxy: apiProxy,
-  },
+  plugins: [vue(), ...(isGitHubPagesBuild ? [] : [cloudflare()])],
 })

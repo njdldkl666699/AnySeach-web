@@ -1,6 +1,6 @@
 # AnySearch Web
 
-一个基于 [AnySearch](https://www.anysearch.com/home) 统一搜索 API 的纯前端搜索工作台。项目使用 Vue 3、TypeScript 与 Vite 构建，不包含业务后端，也不会在代码中保存 API Key。
+一个基于 [AnySearch](https://www.anysearch.com/home) 统一搜索 API 的搜索工作台。项目使用 Vue 3、TypeScript、Vite 与 Cloudflare Workers 构建；Worker 仅提供固定接口的同源代理，不存储查询或 API Key。
 
 ## 功能
 
@@ -11,6 +11,7 @@
 - 支持请求取消、错误重试、链接复制与正文展开
 - 查询条件同步到 URL，最近搜索保存在浏览器本地
 - 桌面工作台与移动端抽屉布局
+- 内置 Cloudflare Worker，解决浏览器直连 AnySearch 的跨域限制
 
 ## 快速开始
 
@@ -21,7 +22,7 @@ npm install
 npm run dev
 ```
 
-打开终端中显示的本地地址。开发服务器已将 `/api/*` 代理到 `https://api.anysearch.com/*`，因此本地环境可直接进行匿名搜索。
+打开终端中显示的本地地址。Cloudflare Vite 插件会在本地 workerd 环境中运行 Worker，`/api/v1/search` 与线上使用相同的代理逻辑。
 
 生产构建：
 
@@ -30,7 +31,14 @@ npm run build
 npm run preview
 ```
 
-构建产物位于 `dist/`。
+构建产物位于 `dist/`。本地预览和部署到 Cloudflare：
+
+```bash
+npm run preview
+npm run deploy
+```
+
+首次从本地部署前需要运行 `npx wrangler login`。通过 Cloudflare 控制台连接 Git 仓库时，保持现有的 Workers Builds 配置即可，Wrangler 会读取根目录的 `wrangler.jsonc`。
 
 ### GitHub Pages
 
@@ -86,31 +94,32 @@ Authorization: Bearer <API_KEY>  # 可选
 
 AnySearch API 当前未对浏览器跨域请求返回 `Access-Control-Allow-Origin`，且 JSON POST 的 `OPTIONS` 预检无法通过。因此，浏览器不能从静态站域名直接请求 `https://api.anysearch.com/v1/search`。
 
-本项目仍是纯前端项目：开发环境使用 Vite 自带代理；生产环境需要由静态托管平台或 Web 服务器提供同源转发：
+项目通过 [worker/index.ts](./worker/index.ts) 实现同源代理：
 
 ```text
 浏览器  POST /api/v1/search
               |
-              +-- 反向代理 --> https://api.anysearch.com/v1/search
+              +-- Cloudflare Worker
+                          |
+                          +-- POST https://api.anysearch.com/v1/search
 ```
 
-Nginx 示例：
+`wrangler.jsonc` 使用 `assets.run_worker_first: ["/api/*"]`，因此 API 请求先进入 Worker，Vue 页面和其他静态文件继续由 Static Assets 提供。Worker 仅接受 `/api/v1/search` 的 JSON POST，请求体上限为 1 MiB，并执行以下透传：
 
-```nginx
-location /api/ {
-    proxy_pass https://api.anysearch.com/;
-    proxy_ssl_server_name on;
-    proxy_set_header Host api.anysearch.com;
-}
+- 将浏览器提供的 `Authorization` 请求头转发给 AnySearch
+- 保留上游 HTTP 状态、JSON 响应、Request ID、`Retry-After` 和限流响应头
+- 对所有代理响应设置 `Cache-Control: no-store`
+- 不转发 Cookie、客户端 IP 或其他浏览器请求头
+
+默认上游地址已经写入 Worker，无需配置环境变量。如需替换，可以在 Cloudflare Worker 的 Variables and Secrets 中设置服务端变量：
+
+```text
+ANYSEARCH_API_URL=https://api.anysearch.com/v1/search
 ```
 
-如果托管平台使用其他同源路径，可以在构建时指定完整地址：
+不要使用 `VITE_*` 变量保存私有 API Key：它们会出现在浏览器产物中。界面输入的 Key 仅存在于当前页面内存，并通过 Worker 原样转发；刷新后即清除，搜索历史也不包含 Key 或扩展参数。
 
-```bash
-VITE_ANYSEARCH_API_URL=/your-proxy/v1/search npm run build
-```
-
-不要将私有 API Key 写入 `.env` 并打包到前端。所有 `VITE_*` 变量都会出现在浏览器产物中。界面输入的 Key 仅存在于当前页面内存，刷新后即清除；搜索历史不包含 Key 或扩展参数。
+匿名请求会从 Cloudflare 网络访问 AnySearch，可能共享 AnySearch 的匿名额度。公开部署建议要求用户提供自己的 API Key，或在 Cloudflare 控制台为 `/api/*` 配置 Rate Limiting 规则。
 
 ## 项目结构
 
@@ -126,15 +135,19 @@ src/
 ├── App.vue                    # 工作台状态与页面结构
 ├── style.css                  # 全局和响应式样式
 └── types.ts                   # API 与页面数据类型
+worker/
+└── index.ts                   # Cloudflare 同源代理与静态资源回退
+wrangler.jsonc                 # Worker 入口、Assets binding 与 API 路由
 ```
 
 ## 可用命令
 
 | 命令              | 说明                               |
 | ----------------- | ---------------------------------- |
-| `npm run dev`     | 启动 Vite 开发服务器与 API 代理    |
-| `npm run build`   | 执行 TypeScript 检查并生成生产产物 |
-| `npm run preview` | 本地预览生产产物与 API 代理        |
+| `npm run dev`     | 在 Cloudflare 本地运行时启动应用   |
+| `npm run build`   | 检查类型并构建 Worker 与前端       |
+| `npm run preview` | 构建后通过 Wrangler 本地预览       |
+| `npm run deploy`  | 构建并部署到 Cloudflare Workers    |
 
 ## 数据与隐私
 
