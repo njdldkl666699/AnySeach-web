@@ -1,4 +1,4 @@
-# AnySearch Workspace
+# AnySearch Web
 
 一个基于 [AnySearch](https://www.anysearch.com/home) 统一搜索 API 的纯前端搜索工作台。项目使用 Vue 3、TypeScript 与 Vite 构建，不包含业务后端，也不会在代码中保存 API Key。
 
@@ -42,6 +42,10 @@ npm run preview
 4. 部署到 `github-pages` 环境
 
 首次部署前，在仓库的 **Settings → Pages → Build and deployment** 中将 Source 设为 **GitHub Actions**。工作流构建时直接使用 `https://api.anysearch.com/v1/search` 作为接口地址。
+
+> [!WARNING]
+> 
+> 由于 AnySearch API 不支持浏览器跨域请求，本项目GitHub Pages仅用于前端展示。生产环境必须通过同源代理转发请求。请参考下文的“CORS 与部署”章节。
 
 ## 接口说明
 
@@ -126,11 +130,11 @@ src/
 
 ## 可用命令
 
-| 命令 | 说明 |
-| --- | --- |
-| `npm run dev` | 启动 Vite 开发服务器与 API 代理 |
-| `npm run build` | 执行 TypeScript 检查并生成生产产物 |
-| `npm run preview` | 本地预览生产产物与 API 代理 |
+| 命令              | 说明                               |
+| ----------------- | ---------------------------------- |
+| `npm run dev`     | 启动 Vite 开发服务器与 API 代理    |
+| `npm run build`   | 执行 TypeScript 检查并生成生产产物 |
+| `npm run preview` | 本地预览生产产物与 API 代理        |
 
 ## 数据与隐私
 
